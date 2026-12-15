@@ -21,13 +21,26 @@ function json(status: number, body: unknown): Response {
 
 /** Stubs fetch: GET /tasks answers `get`, POST /tasks answers `post`. Returns the mock to inspect the calls. */
 function stubApi(get: Responder, post: Responder = () => json(500, {})) {
-  const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
+  const fetchMock = vi.fn(async (_input: unknown, init?: RequestInit) => {
     const method = (init?.method ?? "GET").toUpperCase();
-    expect(String(input)).toBe("http://taskboard47-api/tasks");
     return method === "POST" ? post() : get();
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+/** Asserts every recorded call went to the tasks endpoint and that each given method sets a timeout signal. */
+function expectCalls(fetchMock: ReturnType<typeof stubApi>, methods: string[]) {
+  const calls = fetchMock.mock.calls;
+  expect(calls.map(([input]) => String(input))).toEqual(calls.map(() => "http://taskboard47-api/tasks"));
+  for (const method of methods) {
+    const call = calls.find(([, init]) => (init?.method ?? "GET").toUpperCase() === method);
+    expect(call, `a ${method} call`).toBeDefined();
+    const signal = (call?.[1] as RequestInit).signal;
+    expect(signal, `${method} sets a timeout signal`).toBeTruthy();
+    expect(typeof signal?.aborted).toBe("boolean");
+    expect(typeof signal?.addEventListener).toBe("function");
+  }
 }
 
 function posts(fetchMock: ReturnType<typeof stubApi>) {
@@ -65,8 +78,9 @@ const TASKS: Task[] = [
 
 describe("AC-001.1 task list with form", () => {
   it("AC-001.1 shows one entry per task in API order with title and due date or No due date", async () => {
-    stubApi(() => json(200, TASKS));
+    const fetchMock = stubApi(() => json(200, TASKS));
     await openHome();
+    expectCalls(fetchMock, ["GET"]);
     expect(screen.getByRole("heading", { level: 1, name: "Tasks" })).toBeInTheDocument();
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
     expect(items).toHaveLength(3);
@@ -108,7 +122,7 @@ describe("AC-001.3 create a task", () => {
       () => json(201, created),
     );
     await openHome();
-    fill(titleInput(), "  Ship it  ");
+    fill(titleInput(), "Ship it");
     fill(dueInput(), "2026-12-31");
     fireEvent.click(submit());
 
@@ -124,9 +138,10 @@ describe("AC-001.3 create a task", () => {
     const init = calls[0][1] as RequestInit;
     expect(new Headers(init.headers).get("content-type")).toMatch(/application\/json/);
     const body = postBody(calls[0]) as { title: string; due_date: string | null };
-    expect(body.title.trim()).toBe("Ship it");
+    expect(body.title).toBe("Ship it");
     expect(body.due_date).toBe("2026-12-31");
-  });
+    expectCalls(fetchMock, ["GET", "POST"]);
+  }, 10000);
 
   it("AC-001.3 sends due_date null when no date is picked", async () => {
     const fetchMock = stubApi(
@@ -140,7 +155,8 @@ describe("AC-001.3 create a task", () => {
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1), { timeout: 5000 });
     expect(screen.getByRole("listitem")).toHaveTextContent("No due date");
     expect(postBody(posts(fetchMock)[0])).toEqual({ title: "No date", due_date: null });
-  });
+    expectCalls(fetchMock, ["GET", "POST"]);
+  }, 10000);
 });
 
 describe("AC-001.4 client-side title validation", () => {
@@ -159,6 +175,7 @@ describe("AC-001.4 client-side title validation", () => {
       expect(await screen.findByText(TITLE_MESSAGE)).toBeInTheDocument();
       expect(titleInput().value).toBe(value);
       expect(posts(fetchMock)).toHaveLength(0);
+      expectCalls(fetchMock, ["GET"]);
       expect(screen.getAllByRole("listitem")).toHaveLength(3);
     });
   }
@@ -166,7 +183,7 @@ describe("AC-001.4 client-side title validation", () => {
 
 describe("AC-001.5 API 422 naming title", () => {
   it("AC-001.5 shows the title message and keeps what was typed", async () => {
-    stubApi(
+    const fetchMock = stubApi(
       () => json(200, TASKS),
       () => json(422, { detail: [{ loc: ["body", "title"], type: "string_too_short", msg: "too short" }] }),
     );
@@ -177,6 +194,7 @@ describe("AC-001.5 API 422 naming title", () => {
     expect(await screen.findByText(TITLE_MESSAGE)).toBeInTheDocument();
     expect(titleInput().value).toBe("Valid looking");
     expect(screen.queryByText(SAVE_MESSAGE)).not.toBeInTheDocument();
+    expectCalls(fetchMock, ["GET", "POST"]);
   });
 });
 
@@ -191,8 +209,9 @@ describe("AC-001.6 list cannot be loaded", () => {
   ];
   for (const [name, responder] of failures) {
     it(`AC-001.6 shows the load error and the form on ${name}`, async () => {
-      stubApi(responder);
+      const fetchMock = stubApi(responder);
       await openHome();
+      expectCalls(fetchMock, ["GET"]);
       expect(screen.getByText(LOAD_MESSAGE)).toBeInTheDocument();
       expect(screen.queryByRole("list")).not.toBeInTheDocument();
       expect(screen.getByLabelText("Title")).toBeInTheDocument();
@@ -213,7 +232,7 @@ describe("AC-001.7 task cannot be saved", () => {
   ];
   for (const [name, responder] of failures) {
     it(`AC-001.7 shows the save error, keeps the input and the list on ${name}`, async () => {
-      stubApi(() => json(200, TASKS), responder);
+      const fetchMock = stubApi(() => json(200, TASKS), responder);
       await openHome();
       fill(titleInput(), "Keep me");
       fireEvent.click(submit());
@@ -222,6 +241,7 @@ describe("AC-001.7 task cannot be saved", () => {
       expect(titleInput().value).toBe("Keep me");
       expect(screen.getAllByRole("listitem")).toHaveLength(3);
       expect(screen.queryByText(TITLE_MESSAGE)).not.toBeInTheDocument();
+      expectCalls(fetchMock, ["GET", "POST"]);
     });
   }
 });

@@ -29,6 +29,6 @@ test("AC-001.3 a added task appears as the last entry @smoke @writes", async ({ 
   await gotoHydrated(page, "/");
   await page.getByLabel("Title").fill(title);
   await page.getByRole("button", { name: "Add task" }).click();
-  await expect(page.getByRole("listitem").last()).toContainText(title, { timeout: 5000 });
+  await expect(page.getByRole("list").getByRole("listitem").last()).toContainText(title, { timeout: 5000 });
   await expect(page.getByLabel("Title")).toHaveValue("");
 });
