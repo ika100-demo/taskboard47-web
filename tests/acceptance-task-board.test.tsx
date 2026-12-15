@@ -43,6 +43,17 @@ function expectCalls(fetchMock: ReturnType<typeof stubApi>, methods: string[]) {
   }
 }
 
+/** Asserts the message is the description of the title field (aria-describedby on the input). */
+function expectTitleMessageOnField() {
+  const describedBy = titleInput().getAttribute("aria-describedby");
+  expect(describedBy, "title input has aria-describedby").toBeTruthy();
+  const described = (describedBy ?? "")
+    .split(/\s+/)
+    .map((id) => document.getElementById(id))
+    .filter((el): el is HTMLElement => el !== null);
+  expect(described.map((el) => el.textContent)).toEqual([expect.stringContaining(TITLE_MESSAGE)]);
+}
+
 function posts(fetchMock: ReturnType<typeof stubApi>) {
   return fetchMock.mock.calls.filter(([, init]) => (init?.method ?? "GET").toUpperCase() === "POST");
 }
@@ -68,6 +79,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 const TASKS: Task[] = [
@@ -173,6 +185,7 @@ describe("AC-001.4 client-side title validation", () => {
       fireEvent.click(submit());
 
       expect(await screen.findByText(TITLE_MESSAGE)).toBeInTheDocument();
+      expectTitleMessageOnField();
       expect(titleInput().value).toBe(value);
       expect(posts(fetchMock)).toHaveLength(0);
       expectCalls(fetchMock, ["GET"]);
@@ -192,6 +205,7 @@ describe("AC-001.5 API 422 naming title", () => {
     fireEvent.click(submit());
 
     expect(await screen.findByText(TITLE_MESSAGE)).toBeInTheDocument();
+    expectTitleMessageOnField();
     expect(titleInput().value).toBe("Valid looking");
     expect(screen.queryByText(SAVE_MESSAGE)).not.toBeInTheDocument();
     expectCalls(fetchMock, ["GET", "POST"]);
@@ -209,9 +223,11 @@ describe("AC-001.6 list cannot be loaded", () => {
   ];
   for (const [name, responder] of failures) {
     it(`AC-001.6 shows the load error and the form on ${name}`, async () => {
+      const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
       const fetchMock = stubApi(responder);
       await openHome();
       expectCalls(fetchMock, ["GET"]);
+      expect(timeoutSpy).toHaveBeenCalledWith(3000);
       expect(screen.getByText(LOAD_MESSAGE)).toBeInTheDocument();
       expect(screen.queryByRole("list")).not.toBeInTheDocument();
       expect(screen.getByLabelText("Title")).toBeInTheDocument();
@@ -232,6 +248,7 @@ describe("AC-001.7 task cannot be saved", () => {
   ];
   for (const [name, responder] of failures) {
     it(`AC-001.7 shows the save error, keeps the input and the list on ${name}`, async () => {
+      const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
       const fetchMock = stubApi(() => json(200, TASKS), responder);
       await openHome();
       fill(titleInput(), "Keep me");
@@ -242,6 +259,8 @@ describe("AC-001.7 task cannot be saved", () => {
       expect(screen.getAllByRole("listitem")).toHaveLength(3);
       expect(screen.queryByText(TITLE_MESSAGE)).not.toBeInTheDocument();
       expectCalls(fetchMock, ["GET", "POST"]);
+      expect(timeoutSpy).toHaveBeenCalledTimes(2);
+      expect(timeoutSpy.mock.calls.every(([ms]) => ms === 3000)).toBe(true);
     });
   }
 });
