@@ -4,7 +4,7 @@ import { gotoHydrated } from "./hydration";
 
 test("home page renders with its landmarks", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "taskboard47-web" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
   await expect(page.getByRole("banner")).toBeVisible();
   await expect(page.getByRole("main")).toHaveAttribute("id", "main-content");
   await expect(page.getByRole("contentinfo")).toBeVisible();
