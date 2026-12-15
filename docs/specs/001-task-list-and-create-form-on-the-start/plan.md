@@ -10,18 +10,21 @@ tasks:
     covers: [AC-001.4]
     parallel_safe: true
     depends_on: []
+    done: true
   - id: t2
     title: Server-side taskboard47-api client with 3 s timeout and response mapping
     files: [lib/tasks/api.ts, tests/tasks-api.test.ts, docs/env-vars.md]
     covers: [AC-001.1, AC-001.2, AC-001.3, AC-001.5, AC-001.6, AC-001.7]
     parallel_safe: true
     depends_on: []
+    done: true
   - id: t3
     title: Task list component, warning icon and task styles
     files: [app/_components/task-list.tsx, app/_components/icons.tsx, app/globals.css, tests/task-list.test.tsx]
     covers: [AC-001.1, AC-001.2, AC-001.6]
     parallel_safe: true
     depends_on: []
+    done: true
   - id: t4
     title: Replace the start page with task board, create form and Server Action
     files: [app/page.tsx, app/actions.ts, app/_components/task-board.tsx, app/_components/task-form.tsx, tests/page.test.tsx, tests/actions.test.ts, tests/contract/adapter.ts, e2e/home.spec.ts, e2e/smoke.spec.ts]
